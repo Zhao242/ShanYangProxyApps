@@ -7,6 +7,29 @@ manager_check_cancel() {
     case "$1" in q|Q) exit 10 ;; esac
 }
 
+# 接受 H:MM、HH:MM、HH:MM:SS（24 小时制），成功时输出规范化的 HH:MM:SS。
+manager_normalize_time() {
+    time_value=$1
+    case "$time_value" in
+        [0-9]:[0-5][0-9]|[0-9][0-9]:[0-5][0-9]) ;;
+        [0-9]:[0-5][0-9]:[0-5][0-9]|[0-9][0-9]:[0-5][0-9]:[0-5][0-9]) ;;
+        *) return 1 ;;
+    esac
+    time_h=${time_value%%:*}
+    time_rest=${time_value#*:}
+    time_m=${time_rest%%:*}
+    case "$time_rest" in
+        *:*) time_s=${time_rest#*:} ;;
+        *) time_s=00 ;;
+    esac
+    case "$time_h" in
+        [0-9]) time_h="0$time_h" ;;
+        [01][0-9]|2[0-3]) ;;
+        *) return 1 ;;
+    esac
+    printf '%s:%s:%s\n' "$time_h" "$time_m" "$time_s"
+}
+
 manager_fetch_file() {
     if command -v curl >/dev/null 2>&1; then
         curl --fail --silent --show-error --location \
@@ -183,6 +206,7 @@ PANEL_URL=""
 TOKEN_FILE=""
 NODE_TOKEN=""
 MONTH_ROTATE=""
+MONTH_ROTATE_TIME=""
 INIT_SYSTEM=""
 SERVICE_FILE=""
 SERVICE_GROUP=""
@@ -230,6 +254,8 @@ Options:
   --token-file FILE          read the node token from the first line of FILE;
                              prompted without echo when omitted
   --month-rotate DAY         traffic reset day, 0-31 (default: 0)
+  --month-rotate-time TIME   traffic reset time of day, HH:MM:SS
+                             (default: 00:00:00)
   --service-name NAME        service name (default: komari-agent)
   --install-dir DIRECTORY    binary directory (default: /opt/komari)
   -h, --help                 show this help
@@ -254,6 +280,11 @@ while [ "$#" -gt 0 ]; do
         --month-rotate)
             [ "$#" -ge 2 ] || fail "--month-rotate requires a value"
             MONTH_ROTATE=$2
+            shift 2
+            ;;
+        --month-rotate-time)
+            [ "$#" -ge 2 ] || fail "--month-rotate-time requires a value"
+            MONTH_ROTATE_TIME=$2
             shift 2
             ;;
         --service-name)
@@ -484,6 +515,18 @@ case "$MONTH_ROTATE" in
     *) fail "traffic reset day must be 0-31" ;;
 esac
 
+if [ -z "$MONTH_ROTATE_TIME" ]; then
+    if [ "$MONTH_ROTATE" != 0 ] && [ -t 0 ]; then
+        printf '流量重置时间 [00:00:00]（格式 HH:MM:SS，24 小时制；q 返回菜单）：'
+        IFS= read -r MONTH_ROTATE_TIME
+    fi
+    [ -n "$MONTH_ROTATE_TIME" ] || MONTH_ROTATE_TIME=00:00:00
+fi
+MONTH_ROTATE_TIME=$(printf '%s' "$MONTH_ROTATE_TIME" | tr -d '\r')
+manager_check_cancel "$MONTH_ROTATE_TIME"
+MONTH_ROTATE_TIME=$(manager_normalize_time "$MONTH_ROTATE_TIME") ||
+    fail "traffic reset time must be HH:MM:SS (00:00:00-23:59:59)"
+
 manager_download_agent "$AGENT_ARCH"
 
 log "distribution: $OS_ID"
@@ -557,7 +600,8 @@ umask 0077
     printf '  "token": "%s",\n' "$TOKEN_JSON"
     printf '  "interval": 3,\n'
     printf '  "info_report_interval": 5,\n'
-    printf '  "month_rotate": %s\n' "$MONTH_ROTATE"
+    printf '  "month_rotate": %s,\n' "$MONTH_ROTATE"
+    printf '  "month_rotate_time": "%s"\n' "$MONTH_ROTATE_TIME"
     printf '}\n'
 } > "$NEW_CONFIG"
 chown "root:$SERVICE_GROUP" "$NEW_CONFIG"
@@ -689,6 +733,7 @@ log "binary: $AGENT_PATH"
 log "configuration: $CONFIG_FILE"
 log "state directory: $STATE_DIR"
 log "traffic reset day: $MONTH_ROTATE"
+log "traffic reset time: $MONTH_ROTATE_TIME"
 log "check the Komari panel to confirm that the node is online"
 )
 
@@ -833,6 +878,20 @@ case "$MONTH_ROTATE_DEFAULT" in
     *) MONTH_ROTATE_DEFAULT=0 ;;
 esac
 
+# 流量重置时间：优先沿用现有 JSON 配置，其次沿用旧启动参数，最后用 00:00:00。
+MONTH_ROTATE_TIME_DEFAULT=""
+if [ -f "$CONFIG_FILE" ]; then
+    MONTH_ROTATE_TIME_DEFAULT=$(sed -n \
+        's/.*"month_rotate_time"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+        "$CONFIG_FILE" | sed -n '1p')
+fi
+if [ -z "$MONTH_ROTATE_TIME_DEFAULT" ]; then
+    MONTH_ROTATE_TIME_DEFAULT=$(printf '%s\n' "$ORIGINAL_ARGS" | sed -n \
+        's/.*--month-rotate-time[=[:space:]]\{1,\}"\{0,1\}\([0-9:]\{1,\}\).*/\1/p' | sed -n '1p')
+fi
+MONTH_ROTATE_TIME_DEFAULT=$(manager_normalize_time "$MONTH_ROTATE_TIME_DEFAULT" 2>/dev/null) ||
+    MONTH_ROTATE_TIME_DEFAULT=00:00:00
+
 # The official agent default is five minutes. Preserve an explicitly
 # configured value when one exists, while always writing the value to the new
 # JSON so the compact agent does not depend on a binary default.
@@ -909,6 +968,19 @@ case "$MONTH_ROTATE" in
     0|[1-9]|[12][0-9]|3[01]) ;;
     *) fail "traffic reset day must be 0-31" ;;
 esac
+
+if [ "$MONTH_ROTATE" = 0 ]; then
+    # 流量重置已关闭，无需再询问时间，原值原样保留。
+    MONTH_ROTATE_TIME=$MONTH_ROTATE_TIME_DEFAULT
+else
+    printf '流量重置时间 [%s]（格式 HH:MM:SS，24 小时制；q 返回菜单）：' "$MONTH_ROTATE_TIME_DEFAULT"
+    IFS= read -r MONTH_ROTATE_TIME
+    MONTH_ROTATE_TIME=$(printf '%s' "$MONTH_ROTATE_TIME" | tr -d '\r')
+    manager_check_cancel "$MONTH_ROTATE_TIME"
+    [ -n "$MONTH_ROTATE_TIME" ] || MONTH_ROTATE_TIME=$MONTH_ROTATE_TIME_DEFAULT
+fi
+MONTH_ROTATE_TIME=$(manager_normalize_time "$MONTH_ROTATE_TIME") ||
+    fail "traffic reset time must be HH:MM:SS (00:00:00-23:59:59)"
 
 manager_download_agent "$AGENT_ARCH"
 
@@ -995,7 +1067,8 @@ umask 0077
     if [ -n "$CUSTOM_IPV4" ]; then
         printf '  "custom_ipv4": "%s",\n' "$CUSTOM_IPV4_JSON"
     fi
-    printf '  "month_rotate": %s\n' "$MONTH_ROTATE"
+    printf '  "month_rotate": %s,\n' "$MONTH_ROTATE"
+    printf '  "month_rotate_time": "%s"\n' "$MONTH_ROTATE_TIME"
     printf '}\n'
 } > "$NEW_CONFIG"
 chown "root:$SERVICE_GROUP" "$NEW_CONFIG"
@@ -1198,6 +1271,7 @@ log "architecture: $AGENT_ARCH"
 log "binary: $AGENT_PATH"
 log "configuration: $CONFIG_FILE"
 log "traffic reset day: $MONTH_ROTATE"
+log "traffic reset time: $MONTH_ROTATE_TIME"
 log "old runtime arguments were replaced, not inherited"
 log "backup: $BACKUP_DIR"
 log "check the Komari panel to confirm that the node is online"
@@ -1436,7 +1510,8 @@ while :; do
   1. 面板域名 / 地址
   2. 节点 Token
   3. 流量重置日
-  4. 自定义 IPv4
+  4. 流量重置时间
+  5. 自定义 IPv4
   s. 保存全部修改并重启服务
   q. 放弃未保存修改，返回主菜单
 
@@ -1468,8 +1543,9 @@ EOF
         1) FIELD=endpoint; TYPE=string; LABEL="面板域名 / 地址"; HINT="新域名或完整 http(s) 地址；只填域名会保留原协议、端口和路径" ;;
         2) FIELD=token; TYPE=string; LABEL="节点 Token"; HINT="输入新 Token，内容不回显" ;;
         3) FIELD=month_rotate; TYPE=number; LABEL="流量重置日"; HINT="0-31；0 关闭，1-31 为每月重置日" ;;
-        4) FIELD=custom_ipv4; TYPE=string; LABEL="自定义 IPv4"; HINT="IPv4 地址；输入 - 清空" ;;
-        *) log "请输入 1、2、3、4、s 或 q。"; continue ;;
+        4) FIELD=month_rotate_time; TYPE=time; LABEL="流量重置时间"; HINT="HH:MM:SS（24 小时制），例如 21:44:30；配合流量重置日使用" ;;
+        5) FIELD=custom_ipv4; TYPE=string; LABEL="自定义 IPv4"; HINT="IPv4 地址；输入 - 清空" ;;
+        *) log "请输入 1、2、3、4、5、s 或 q。"; continue ;;
     esac
     CURRENT_VALUE=$(config_json get "$FIELD" "$DRAFT") || fail "无法读取配置草稿"
     printf '\n%s\n' "$LABEL"
@@ -1516,6 +1592,11 @@ EOF
         esac
         JSON_VALUE=$(printf '%s' "$FIELD_VALUE" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
         JSON_VALUE="\"$JSON_VALUE\""
+    elif [ "$TYPE" = time ]; then
+        if ! NORMALIZED_TIME=$(manager_normalize_time "$FIELD_VALUE"); then
+            log "时间格式无效：$HINT。"; continue
+        fi
+        JSON_VALUE="\"$NORMALIZED_TIME\""
     else
         if ! normalize_number; then log "数值无效：$HINT。"; continue; fi
     fi
