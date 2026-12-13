@@ -1,22 +1,21 @@
-#!name = Po0 双出口双槽位加白 (IP + CF CDN)
-#!desc = Wi-Fi 走国内 IP 钉主槽位；蜂窝同时走国内 IP + 旧版 CF 域名分别钉双槽位
-#!author = custom
-#!icon = https://wiki.uuuz.de/logo.png
+#!name=po0 防火墙自动加白 (双出口双槽位版)
+#!desc=Wi-Fi 走国内 IP 钉主槽位；蜂窝同时走国内 IP 与旧版 CF 域名分别钉双槽位。支持 pgnfw_xxx@0+2。
+#!author=reallinzc & custom
+#!homepage=https://po0fw.uuuz.de/
+#!icon=https://po0fw.uuuz.de/icons/po0fw.png
 
 [Argument]
-tokens = input, "", tag = API Tokens, desc = 格式：pgnfw_xxx@0+2（多台机器用英文逗号分隔）
-cfDomain = input, "", tag = 旧版CF域名, desc = 填 commit 中的旧版 CF 域名，不含 https://
-notify = switch, true, tag = 变更通知, desc = 仅在出口变化或出错时推送通知
+tokens = input,"",tag=API tokens,desc=pgnfw_ 开头，多台机器用英文逗号分隔；支持 @0（仅 Wi-Fi 钉槽位）或 @0+2（蜂窝双出口分别钉 0 和 2）
 
 [Rule]
-IP-CIDR, 124.221.69.228/32, DIRECT, no-resolve
-DOMAIN, 旧版CF域名, DIRECT
+IP-CIDR,124.221.69.228/32,DIRECT,no-resolve
+DOMAIN,console.po0.io,DIRECT
 
 [Host]
-# 可选：若默认解析的 CF IP 未走到第二个出口，再取消注释并填入筛选出的 CF IP
-# 旧版CF域名 = 104.16.x.x
+# 可选：如果默认解析的 console.po0.io 与国内 IP 撞成同一出口，取消注释并填入筛选出的 CF IP
+# console.po0.io = 104.16.x.x
 
 [Script]
-network-changed script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, argument={tokens,cfDomain,notify}, timeout=15, tag=Po0加白-切网触发
-cron "*/10 * * * *" script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, argument={tokens,cfDomain,notify}, timeout=15, tag=Po0加白-定时兜底
-generic script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, argument={tokens,cfDomain,notify}, timeout=15, tag=Po0加白-手动执行
+cron "*/10 * * * *" script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, timeout=60, tag=po0-fw-cron, argument=[{tokens}]
+network-changed script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, timeout=60, tag=po0-fw-event, argument=[{tokens}]
+generic script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, timeout=60, tag=po0-fw-manual, argument=[{tokens}]
