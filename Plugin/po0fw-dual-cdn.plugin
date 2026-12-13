@@ -1,0 +1,22 @@
+#!name = Po0 双出口双槽位加白 (IP + CF CDN)
+#!desc = Wi-Fi 走国内 IP 钉主槽位；蜂窝同时走国内 IP + 旧版 CF 域名分别钉双槽位
+#!author = custom
+#!icon = https://wiki.uuuz.de/logo.png
+
+[Argument]
+tokens = input, "", tag = API Tokens, desc = 格式：pgnfw_xxx@0+2（多台机器用英文逗号分隔）
+cfDomain = input, "", tag = 旧版CF域名, desc = 填 commit 中的旧版 CF 域名，不含 https://
+notify = switch, true, tag = 变更通知, desc = 仅在出口变化或出错时推送通知
+
+[Rule]
+IP-CIDR, 124.221.69.228/32, DIRECT, no-resolve
+DOMAIN, 旧版CF域名, DIRECT
+
+[Host]
+# 可选：若默认解析的 CF IP 未走到第二个出口，再取消注释并填入筛选出的 CF IP
+# 旧版CF域名 = 104.16.x.x
+
+[Script]
+network-changed script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, argument={tokens,cfDomain,notify}, timeout=15, tag=Po0加白-切网触发
+cron "*/10 * * * *" script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, argument={tokens,cfDomain,notify}, timeout=15, tag=Po0加白-定时兜底
+generic script-path=https://raw.githubusercontent.com/Zhao242/ShanYangProxyApps/refs/heads/main/Js/po0fw-dual-cdn.js, argument={tokens,cfDomain,notify}, timeout=15, tag=Po0加白-手动执行
