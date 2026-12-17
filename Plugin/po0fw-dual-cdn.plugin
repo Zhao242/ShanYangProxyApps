@@ -8,7 +8,7 @@
 tokens = input,"",tag=API tokens,desc=pgnfw_ 开头，多台机器用英文逗号分隔；支持 @0（仅 Wi-Fi 钉槽位）或 @0+2（蜂窝双出口分别钉 0 和 2）
 
 [Rule]
-IP-CIDR,124.221.69.228/32,DIRECT,no-resolve
+IP-CIDR,43.142.1.200/32,DIRECT,no-resolve
 DOMAIN,console.po0.io,DIRECT
 
 [Host]
