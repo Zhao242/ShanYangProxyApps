@@ -1,7 +1,5 @@
 #!name=po0 防火墙自动加白 (双出口双槽位版)
 #!desc=Wi-Fi 走国内 IP 钉主槽位；蜂窝同时走国内 IP 与旧版 CF 域名分别钉双槽位。支持 pgnfw_xxx@0+2。
-#!author=reallinzc & custom
-#!homepage=https://po0fw.uuuz.de/
 #!icon=https://po0fw.uuuz.de/icons/po0fw.png
 
 [Argument]
