@@ -3,7 +3,7 @@
  * 基于 w0ven/po0fw 官方 scripts/po0-firewall-whitelist.js 改造
  *
  * 双端点机制：
- * - 主端点（国内腾讯云 IP）：POST https://124.221.69.228/api/firewall/<token>/add[?slot=N]
+ * - 主端点（国内腾讯云 IP）：POST https://43.142.1.200/api/firewall/<token>/add[?slot=N]
  * - 副端点（旧版 Cloudflare CDN）：GET https://console.po0.io/modules/servers/penguin/api/firewall.php?action=add&token=<token>[&slot=N]
  *
  * Token 配置格式（多台机器用英文逗号 , 分隔）：
@@ -14,7 +14,7 @@
 
 var INLINE_TOKENS = "";
 
-var PRIMARY_API_BASE = "https://124.221.69.228/api/firewall/";
+var PRIMARY_API_BASE = "https://43.142.1.200/api/firewall/";
 var CF_API_BASE = "https://console.po0.io/modules/servers/penguin/api/firewall.php";
 var STORE_PREFIX = "po0_fw_dual_";
 var TOKENS_KEY = "po0fw_tokens";
